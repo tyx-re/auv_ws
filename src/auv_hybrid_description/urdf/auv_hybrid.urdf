@@ -1,0 +1,244 @@
+<?xml version="1.0"?>
+
+<robot name="auv_hybrid">
+  <!-- Empty root link: KDL (robot_state_publisher) does not accept
+       a root link that carries inertial data. -->
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.00251862 1.91443e-05 0.00254" rpy="0 0 0"/>
+      <mass value="4.8100"/>
+      <inertia ixx="0.0346821" ixy="0" ixz="0" iyy="0.060145" iyz="0" izz="0.0755671"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/hull.stl"/>
+      </geometry>
+      <material name="hull_yellow">
+        <color rgba="0.85 0.75 0.05 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/hull.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <link name="sonar_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.8000"/>
+      <inertia ixx="0.00124227" ixy="0" ixz="0" iyy="0.0012863" iyz="0" izz="0.00201603"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/sonar.stl"/>
+      </geometry>
+      <material name="sonar_grey">
+        <color rgba="0.30 0.33 0.35 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/sonar.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="sonar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="sonar_link"/>
+    <origin xyz="0.1129 0 -0.042" rpy="0 0 0"/>
+  </joint>
+  <link name="camera_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.3000"/>
+      <inertia ixx="0.00040549" ixy="0" ixz="0" iyy="3.79963e-05" iyz="0" izz="0.000401294"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/camera.stl"/>
+      </geometry>
+      <material name="camera_black">
+        <color rgba="0.10 0.10 0.12 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/camera.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.1621 0 0.053" rpy="0 0 0"/>
+  </joint>
+  <link name="light_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.2000"/>
+      <inertia ixx="5.88265e-05" ixy="0" ixz="0" iyy="0.000122024" iyz="0" izz="0.000122024"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/light.stl" scale="0.6 0.6 0.6"/>
+      </geometry>
+      <material name="light_white">
+        <color rgba="0.90 0.90 0.85 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/light.stl" scale="0.6 0.6 0.6"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="light_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="light_link"/>
+    <origin xyz="0.1458 0 0.011" rpy="0 0 0"/>
+  </joint>
+  <link name="thruster_mounts_link">
+    <inertial>
+      <origin xyz="1.86041e-05 1.91368e-05 -0.0137507" rpy="0 0 0"/>
+      <mass value="0.2800"/>
+      <inertia ixx="0.00158585" ixy="0" ixz="0" iyy="0.00310128" iyz="0" izz="0.00410817"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_mounts.stl"/>
+      </geometry>
+      <material name="thruster_dark">
+        <color rgba="0.16 0.16 0.17 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_mounts.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="thruster_mounts_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="thruster_mounts_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="thruster_bow_port_link">
+    <inertial>
+      <origin xyz="0.0429508 0.0399632 -0.000671089" rpy="0 0 0"/>
+      <mass value="0.3500"/>
+      <inertia ixx="0.00057146" ixy="0" ixz="0" iyy="0.000567764" iyz="0" izz="0.000573165"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_bow_port.stl"/>
+      </geometry>
+      <material name="thruster_dark">
+        <color rgba="0.16 0.16 0.17 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_bow_port.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="TiltBowPort" type="revolute">
+    <parent link="base_link"/>
+    <child link="thruster_bow_port_link"/>
+    <origin xyz="0.148 0.098 0.005" rpy="0 0 0"/>
+    <axis xyz="0.7321 0.6811 -0.0121"/>
+    <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="3.0"/>
+    <dynamics damping="0.5" friction="0.0"/>
+  </joint>
+  <link name="thruster_bow_starboard_link">
+    <inertial>
+      <origin xyz="0.0429511 -0.0399289 -0.000668868" rpy="0 0 0"/>
+      <mass value="0.3500"/>
+      <inertia ixx="0.00057144" ixy="0" ixz="0" iyy="0.000567792" iyz="0" izz="0.000573123"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_bow_stbd.stl"/>
+      </geometry>
+      <material name="thruster_dark">
+        <color rgba="0.16 0.16 0.17 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_bow_stbd.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="TiltBowStarboard" type="revolute">
+    <parent link="base_link"/>
+    <child link="thruster_bow_starboard_link"/>
+    <origin xyz="0.148 -0.098 0.005" rpy="0 0 0"/>
+    <axis xyz="0.7321 -0.6811 -0.0121"/>
+    <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="3.0"/>
+    <dynamics damping="0.5" friction="0.0"/>
+  </joint>
+  <link name="thruster_stern_starboard_link">
+    <inertial>
+      <origin xyz="-0.0429136 -0.03993 -0.000671089" rpy="0 0 0"/>
+      <mass value="0.3500"/>
+      <inertia ixx="0.000571401" ixy="0" ixz="0" iyy="0.000567763" iyz="0" izz="0.000573107"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_stern_stbd.stl"/>
+      </geometry>
+      <material name="thruster_dark">
+        <color rgba="0.16 0.16 0.17 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_stern_stbd.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="TiltSternStarboard" type="revolute">
+    <parent link="base_link"/>
+    <child link="thruster_stern_starboard_link"/>
+    <origin xyz="-0.148 -0.098 0.005" rpy="0 0 0"/>
+    <axis xyz="-0.7321 -0.6811 -0.0121"/>
+    <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="3.0"/>
+    <dynamics damping="0.5" friction="0.0"/>
+  </joint>
+  <link name="thruster_stern_port_link">
+    <inertial>
+      <origin xyz="-0.0429139 0.0399632 -0.000668868" rpy="0 0 0"/>
+      <mass value="0.3500"/>
+      <inertia ixx="0.000571485" ixy="0" ixz="0" iyy="0.000567792" iyz="0" izz="0.000573168"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_stern_port.stl"/>
+      </geometry>
+      <material name="thruster_dark">
+        <color rgba="0.16 0.16 0.17 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <mesh filename="package://auv_hybrid_description/meshes/thruster_stern_port.stl"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="TiltSternPort" type="revolute">
+    <parent link="base_link"/>
+    <child link="thruster_stern_port_link"/>
+    <origin xyz="-0.148 0.098 0.005" rpy="0 0 0"/>
+    <axis xyz="-0.7321 0.6811 -0.0121"/>
+    <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="3.0"/>
+    <dynamics damping="0.5" friction="0.0"/>
+  </joint>
+</robot>

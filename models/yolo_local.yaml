@@ -1,0 +1,23 @@
+/yolo/yolo_node:
+  ros__parameters:
+    plugins: ["detection", "debug"]
+    cameras: ["cam0"]
+    cam0:
+      rgb_topic: /stonefish_ros2/GIRONA500/d456/color/image_color_noisy
+      image_reliability: 1
+    detection:
+      plugin: yolo_ros/DetectionPlugin
+      model_path: /home/tyx/ros2_ws/models/cvhub_yolov8n/yolov8n.onnx
+      model_repo: ""
+      model_filename: ""
+      threshold: 0.5
+      iou: 0.45
+      n_threads: -1
+      img_width: 640
+      img_height: 480
+      provider: cpu
+      device: cpu
+      cameras: ["cam0"]
+    debug:
+      plugin: yolo_ros/DebugPlugin
+      cameras: ["cam0"]

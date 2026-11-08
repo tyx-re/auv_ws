@@ -1,0 +1,555 @@
+<?xml version="1.0"?>
+<!--
+  AUV hybrid drive platform, rebuilt from AUV混合驱动一.STEP.
+
+  Geometry: the meshes were rebuilt from the 100 individual STL parts of the
+  STEP assembly (same body frame, same hull):
+      x forward (+0.183 m bow, -0.175 m stern)
+      y starboard (+/-0.125 m)
+      z down (-0.080 m top, +0.075 m bottom)
+  Overall hull envelope: 0.358 x 0.250 x 0.155 m.
+
+  Thrusters: the four T200 ducts in the hull corners are the real propulsion.
+  Each one is carried by a servo about a horizontal axis that runs from the
+  hull corner outwards (the bearing, the rotary seal and the retaining ring
+  of the CAD assembly are coaxial with it), exactly as in the CAD.  The duct
+  is therefore a separate link, joined to the hull by a revolute joint, and
+  its thrust direction swings with the joint: horizontal (thrust along the
+  duct, tangential to the hull) at q = 0, vertical at q = +-90 deg.  This is
+  what gives the vehicle heave - there are no dedicated vertical thrusters.
+
+  Duct pose in the CAD (q = 0, unit thrust vectors measured from the mesh
+  normals, cant = 7.5 deg from horizontal, |t . arm| = 0.03):
+    unit   hinge (m)                 arm (joint axis)         thrust
+    T1 bow-port    ( 0.148 -0.098 -0.005) ( 0.732 -0.681 0.012) ( 0.699  0.703 -0.130)
+    T2 bow-stbd    ( 0.148  0.098 -0.005) ( 0.732  0.681 0.012) ( 0.699 -0.703 -0.130)
+    T3 stern-stbd  (-0.148  0.098 -0.005) (-0.732  0.681 0.012) ( 0.699  0.703  0.130)
+    T4 stern-port  (-0.148 -0.098 -0.005) (-0.732 -0.681 0.012) ( 0.699 -0.703  0.130)
+  All four push forward at q = 0; the lateral components cancel, so a common
+  positive command is a surge with no sway and no yaw.  The duct centres sit
+  at (+-0.191, +-0.138, -0.004) m, i.e. 0.043/0.040 m from the hinge.
+
+  Positive joint angle (right-hand rule about the arm, pointing outwards)
+  tilts T1 and T4 down and T2 and T3 up (a x t = +-0.99 z).  All four tilt
+  up for q = -theta (T1, T4) and q = +theta (T2, T3); the controller in
+  auv_control sends exactly these joint angles.
+
+  Visual propellers: the CAD duct meshes already contain the rotor, so the
+  mesh required by the thruster parser (propeller.obj, 0.178 m diameter at
+  scale 1) is only a stand-in and is drawn at scale 0.10 (17.8 mm) so that
+  it stays inside the CAD hub instead of clashing with the modelled rotor.
+  The thrust model keeps an effective diameter of 0.04 m, which is what the
+  thrust/hydrodynamics were tuned against.
+
+  Rotor dynamics: first-order lag with a 0.15 s time constant.  The
+  mechanical_pi model was tried first, but the propeller inertia computed
+  from the small propeller mesh is ~0, which makes the PI model divide by
+  ~zero and saturate the rotors at -2x max_setpoint.
+
+  Thruster array order (must match auv_control and waypoint_navigator):
+      [T1 bow-port, T2 bow-stbd, T3 stern-stbd, T4 stern-port]
+  Servo joint names published by the simulator (<robot>/servos):
+      [TiltBowPort, TiltBowStarboard, TiltSternStarboard, TiltSternPort]
+-->
+<scenario>
+    <robot name="$(arg robot_name)" fixed="false" self_collisions="false">
+		<!-- ROS2 interfaces for the robot as a whole -->
+		<!-- The servo states go out on servo_states, not servos: the parser
+		     feeds every message on the servos topic back into the servo
+		     setpoints, so publishing the state there would make the servos
+		     hold whatever angle they happen to be at.  Only one ros_publisher
+		     element is read, so both topics share it. -->
+		<ros_subscriber thrusters="$(arg robot_name)/thrusters" servos="$(arg robot_name)/servos"/>
+		<ros_publisher thrusters="$(arg robot_name)/thruster_states" servos="$(arg robot_name)/servo_states"/>
+		<base_link name="Vehicle" type="compound" physics="submerged">
+			<!--
+			  Hull, lid, internal plates, battery, ballast and cable glands
+			  as one external part: it provides the visual mesh and the
+			  physical mesh used for the geometry-based drag.  It is not
+			  buoyant (the many separate solids make the mesh volume
+			  unreliable); buoyancy is provided by the internal box below.
+			-->
+			<external_part name="Hull" type="model" physics="submerged" buoyant="false">
+				<physical>
+					<mesh filename="auv_hybrid_phy.obj" scale="1.0"/>
+					<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+				</physical>
+				<visual>
+					<mesh filename="auv_hybrid_vis.obj" scale="1.0"/>
+					<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+				</visual>
+				<material name="Fiberglass"/>
+				<look name="yellow"/>
+				<!-- Total dry mass of the vehicle: hull + internals + battery,
+				     minus the four ducts, which are now separate links
+				     (4 x 0.35 kg).  Hull + internals + battery = 6.39 kg,
+				     ducts 1.40 kg, buoyancy box 0.01 kg -> 7.80 kg total.
+				     The internal buoyancy box displaces 7.835 kg. -->
+				<mass value="6.39"/>
+				<!-- Box estimate for the hull, with the four ducts moved out
+				     to their own links (their contribution is about
+				     0.027 / 0.051 / 0.078 kg m2 for roll/pitch/yaw). -->
+				<inertia xyz="0.038 0.059 0.057"/>
+				<!-- CG 2.5 cm below the geometric centre (z down, battery and
+				     thrusters low) and the CB 1.5 cm above it: 4 cm
+				     metacentric height.  1.5 cm was not enough to hold the
+				     nose-up couple of the canted ducts (0.22 N m at full
+				     thrust, because the bow pair is canted up and the stern
+				     pair down), which left the vehicle porpoising +-20 deg
+				     at cruise. -->
+				<cg xyz="0.004 0.0 0.025" rpy="0.0 0.0 0.0"/>
+				<!-- Drag coefficients are applied by Stonefish to the integral
+				     over the mesh faces (cubic velocity scaling).  The mesh
+				     includes internal structure, so the coefficients are scaled
+				     to give roughly: 5 N at 0.8 m/s surge, 4 N at 0.5 m/s sway,
+				     5 N at 0.5 m/s heave. -->
+				<hydrodynamics viscous_drag="0.0015 0.0025 0.0025"
+				                quadratic_drag="0.15 0.30 0.25"/>
+				<compound_transform rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</external_part>
+
+			<!-- Internal buoyancy volume: 0.26 x 0.21 x 0.14 m = 7.644 L,
+			     i.e. 7.835 kg of displaced water.  With 7.80 kg total mass the
+			     vehicle is about 0.35 N positively buoyant.  The box centre is
+			     1.5 cm above the body origin (z up), i.e. 4 cm above the CG
+			     (CB above CG, positive righting moment). -->
+			<internal_part name="Buoyancy" type="box" physics="submerged" buoyant="true">
+				<dimensions xyz="0.26 0.21 0.14"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 -0.015"/>
+				<material name="Neutral"/>
+				<mass value="0.01"/>
+				<look name="dark"/>
+				<compound_transform rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</internal_part>
+
+			<!--
+			  Servo, bearing seat, bracket, screws and seals of the four
+			  thruster mounts, as an always-visible internal part.  Internal
+			  parts get no collision shape, no drag and no augmented mass, so
+			  adding them only changes what is drawn.  always_visible="true"
+			  is needed because internal parts are hidden by default; without
+			  it the corners of the vehicle render empty.  The <physical>
+			  slot must name a mesh (the parser requires it) and is still
+			  parsed although it is never used, so it points at a 3 mm
+			  decimation: the 107k-triangle mount mesh takes seconds to
+			  process in that slot.  <visual> keeps the finer mesh.
+			-->
+			<internal_part name="ThrusterMounts" type="model" physics="submerged" buoyant="false" always_visible="true">
+				<physical>
+					<mesh filename="auv_hybrid_thruster_static_phy.obj" scale="1.0"/>
+					<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+				</physical>
+				<visual>
+					<mesh filename="auv_hybrid_thruster_static.obj" scale="1.0"/>
+					<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+				</visual>
+				<material name="Neutral"/>
+				<look name="duct"/>
+				<!-- Internal parts do contribute to the compound mass; 1 g is
+				     negligible but keeps the bookkeeping explicit.  The
+				     inertia has to be given explicitly: the mount mesh is a
+				     pile of thin shells whose signed volume is near zero, so
+				     the automatic "scale the mesh inertia to this mass"
+				     path divides by ~0 and hands the hull a bogus
+				     0.15 kg m2. -->
+				<mass value="0.001"/>
+				<inertia xyz="0.00001 0.00001 0.00001"/>
+				<compound_transform rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</internal_part>
+		</base_link>
+
+		<!-- ==================================================================
+		     The four rotating ducts.  Each link frame sits in its hinge, with
+		     the body axes at q = 0, and its mesh was written relative to that
+		     hinge (thruster_<unit>.obj, thruster_<unit>_phy.obj).
+		     Mass: 0.35 kg per T200 (duct, motor, rotor), CG at the duct centre,
+		     i.e. ~4-6 cm from the hinge.  The drag is only the duct's own; the
+		     hull drag above no longer includes the ducts.
+		     ================================================================== -->
+		<link name="DuctBowPort" type="model" physics="submerged" buoyant="false">
+			<physical>
+				<mesh filename="thruster_bow_port_phy.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</physical>
+			<visual>
+				<mesh filename="thruster_bow_port.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</visual>
+			<material name="Neutral"/>
+			<look name="duct"/>
+			<mass value="0.35"/>
+			<inertia xyz="0.0020 0.0020 0.0015"/>
+			<cg xyz="0.043 -0.040 0.0007" rpy="0.0 0.0 0.0"/>
+			<hydrodynamics viscous_drag="0.0002 0.0002 0.0002"
+			                quadratic_drag="0.02 0.02 0.02"/>
+		</link>
+
+		<link name="DuctBowStarboard" type="model" physics="submerged" buoyant="false">
+			<physical>
+				<mesh filename="thruster_bow_stbd_phy.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</physical>
+			<visual>
+				<mesh filename="thruster_bow_stbd.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</visual>
+			<material name="Neutral"/>
+			<look name="duct"/>
+			<mass value="0.35"/>
+			<inertia xyz="0.0020 0.0020 0.0015"/>
+			<cg xyz="0.043 0.040 0.0007" rpy="0.0 0.0 0.0"/>
+			<hydrodynamics viscous_drag="0.0002 0.0002 0.0002"
+			                quadratic_drag="0.02 0.02 0.02"/>
+		</link>
+
+		<link name="DuctSternStarboard" type="model" physics="submerged" buoyant="false">
+			<physical>
+				<mesh filename="thruster_stern_stbd_phy.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</physical>
+			<visual>
+				<mesh filename="thruster_stern_stbd.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</visual>
+			<material name="Neutral"/>
+			<look name="duct"/>
+			<mass value="0.35"/>
+			<inertia xyz="0.0020 0.0020 0.0015"/>
+			<cg xyz="-0.043 0.040 0.0007" rpy="0.0 0.0 0.0"/>
+			<hydrodynamics viscous_drag="0.0002 0.0002 0.0002"
+			                quadratic_drag="0.02 0.02 0.02"/>
+		</link>
+
+		<link name="DuctSternPort" type="model" physics="submerged" buoyant="false">
+			<physical>
+				<mesh filename="thruster_stern_port_phy.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</physical>
+			<visual>
+				<mesh filename="thruster_stern_port.obj" scale="1.0"/>
+				<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			</visual>
+			<material name="Neutral"/>
+			<look name="duct"/>
+			<mass value="0.35"/>
+			<inertia xyz="0.0020 0.0020 0.0015"/>
+			<cg xyz="-0.043 -0.040 0.0007" rpy="0.0 0.0 0.0"/>
+			<hydrodynamics viscous_drag="0.0002 0.0002 0.0002"
+			                quadratic_drag="0.02 0.02 0.02"/>
+		</link>
+
+		<!-- ==================================================================
+		     Tilt joints: revolute about the outward horizontal arm, origin in
+		     the hinge (bearing axis), +/-90 deg from the CAD pose.  Damping
+		     stands in for the water dragged along when the duct swings.
+		     ================================================================== -->
+		<joint name="TiltBowPort" type="revolute">
+			<parent name="Vehicle"/>
+			<child name="DuctBowPort"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.148 -0.098 -0.005"/>
+			<axis xyz="0.7321 -0.6811 0.0121"/>
+			<limits min="-1.5708" max="1.5708"/>
+			<damping value="0.05"/>
+		</joint>
+
+		<joint name="TiltBowStarboard" type="revolute">
+			<parent name="Vehicle"/>
+			<child name="DuctBowStarboard"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.148 0.098 -0.005"/>
+			<axis xyz="0.7321 0.6811 0.0121"/>
+			<limits min="-1.5708" max="1.5708"/>
+			<damping value="0.05"/>
+		</joint>
+
+		<joint name="TiltSternStarboard" type="revolute">
+			<parent name="Vehicle"/>
+			<child name="DuctSternStarboard"/>
+			<origin rpy="0.0 0.0 0.0" xyz="-0.148 0.098 -0.005"/>
+			<axis xyz="-0.7321 0.6811 0.0121"/>
+			<limits min="-1.5708" max="1.5708"/>
+			<damping value="0.05"/>
+		</joint>
+
+		<joint name="TiltSternPort" type="revolute">
+			<parent name="Vehicle"/>
+			<child name="DuctSternPort"/>
+			<origin rpy="0.0 0.0 0.0" xyz="-0.148 -0.098 -0.005"/>
+			<axis xyz="-0.7321 -0.6811 0.0121"/>
+			<limits min="-1.5708" max="1.5708"/>
+			<damping value="0.05"/>
+		</joint>
+
+		<comm name="USBL" type="usbl2" device_id="1">
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 -0.04"/>
+			<specs min_vertical_fov="100.0" max_vertical_fov="220.0" range="1000.0" frequency="25000" baseline="0.1"/>
+			<connect device_id="2"/>
+			<autoping rate="0.5"/>
+			<noise tof="0.0015" sound_velocity="0.0133" phase="0.07" baseline_error="0.0008" depth="0.003"/>
+		</comm>
+
+		<sensor name="dynamics" type="odometry" rate="30.0">
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			<ros_publisher topic="$(arg robot_name)/odometry"/>
+		</sensor>
+
+		<sensor name="pressure" type="pressure" rate="5.0">
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.04"/>
+			<noise pressure="5.0"/>
+			<ros_publisher topic="$(arg robot_name)/pressure"/>
+		</sensor>
+
+		<!-- DVL beams along -Z of the sensor frame; with rpy=(pi,0,0)
+		     they point down (body +z). -->
+		<sensor name="dvl" type="dvl" rate="20.0">
+			<history samples="1000"/>
+			<link name="Vehicle"/>
+			<origin rpy="3.1416 0.0 -0.785" xyz="0.0 0.0 0.070"/>
+			<specs beam_angle="30.0"/>
+			<range velocity="9.0 9.0 9.0" altitude_min="0.5" altitude_max="81.0"/>
+			<water_layer minimum_layer_size="5.0" boundary_near="10.0" boundary_far="30.0"/>
+			<noise velocity="0.0015" altitude="0.001"/>
+			<ros_publisher topic="$(arg robot_name)/dvl" altitude_topic="$(arg robot_name)/dvl/altitude"/>
+		</sensor>
+
+		<sensor name="acc" type="accelerometer" rate="100.0">
+			<history samples="1000"/>
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			<ros_publisher topic="$(arg robot_name)/acc"/>
+		</sensor>
+
+		<sensor name="imu_filter" type="imu" rate="20.0">
+			<history samples="1000"/>
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+			<ros_publisher topic="$(arg robot_name)/imu"/>
+		</sensor>
+
+		<sensor name="gps" type="gps" rate="1.0">
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 -0.085"/>
+			<noise ned_position="0.5"/>
+			<ros_publisher topic="$(arg robot_name)/gps"/>
+		</sensor>
+
+		<!-- ==================================================================
+		     Intel RealSense D456 (emulated), mounted at the bow in place of
+		     the old forward camera, looking forward and 5 deg down.
+		     The four sensors reproduce the hardware streams:
+
+		       stream    format              rate   H-FOV  pose in body frame
+		       colour    1280x800  rgb8      30 Hz  90 deg module centre
+		       depth     1280x720  z16       30 Hz  87 deg left imager
+		       IR1       1280x720  mono8     30 Hz  87 deg left imager
+		       IR2       1280x720  mono8     30 Hz  87 deg right imager
+		       IMU       BMI085 quaternion   200 Hz  module centre
+
+		     D456 optical bench: 95 mm stereo baseline, colour sensor between
+		     the two imagers.  With the module centred on the old camera
+		     position (y = -0.040) the imagers sit at y = -0.0875 / +0.0075.
+		     Two colour cameras stand in for the IR pair, so d456_sim_bridge
+		     converts them to mono8.  Stonefish cameras take only the
+		     horizontal FOV and derive the vertical one from the square-pixel
+		     aspect ratio:  colour 64.0 deg (datasheet 65), depth/IR 56.2 deg
+		     (datasheet 58).
+
+		     d456_sim_bridge republishes all of this as realsense-ros topics
+		     under /camera (see src/d456_sim_bridge).
+		     ================================================================== -->
+		<sensor name="d456_color" type="camera" rate="30.0">
+			<link name="Vehicle"/>
+			<origin rpy="1.48 0.0 1.5708" xyz="0.186 -0.040 -0.015"/>
+			<specs resolution_x="1280" resolution_y="800" horizontal_fov="90.0"/>
+			<ros_publisher topic="$(arg robot_name)/d456/color" frame_id="camera_color_optical_frame"/>
+		</sensor>
+
+		<sensor name="d456_depth" type="depthcamera" rate="30.0">
+			<link name="Vehicle"/>
+			<origin rpy="1.48 0.0 1.5708" xyz="0.186 -0.0875 -0.015"/>
+			<specs resolution_x="1280" resolution_y="720" horizontal_fov="87.0" depth_min="0.5" depth_max="6.0"/>
+			<ros_publisher topic="$(arg robot_name)/d456/depth" frame_id="camera_depth_optical_frame"/>
+		</sensor>
+
+		<sensor name="d456_infra1" type="camera" rate="30.0">
+			<link name="Vehicle"/>
+			<origin rpy="1.48 0.0 1.5708" xyz="0.186 -0.0875 -0.015"/>
+			<specs resolution_x="1280" resolution_y="720" horizontal_fov="87.0"/>
+			<ros_publisher topic="$(arg robot_name)/d456/infra1" frame_id="camera_infra1_optical_frame"/>
+		</sensor>
+
+		<sensor name="d456_infra2" type="camera" rate="30.0">
+			<link name="Vehicle"/>
+			<origin rpy="1.48 0.0 1.5708" xyz="0.186 0.0075 -0.015"/>
+			<specs resolution_x="1280" resolution_y="720" horizontal_fov="87.0"/>
+			<ros_publisher topic="$(arg robot_name)/d456/infra2" frame_id="camera_infra2_optical_frame"/>
+		</sensor>
+
+		<sensor name="d456_imu" type="imu" rate="200.0">
+			<history samples="1000"/>
+			<link name="Vehicle"/>
+			<origin rpy="1.48 0.0 1.5708" xyz="0.186 -0.040 -0.015"/>
+			<ros_publisher topic="$(arg robot_name)/d456/imu"/>
+		</sensor>
+
+		<!-- Forward-looking sonar above the bow sonar dome, 33 deg down. -->
+		<sensor name="FLS" type="fls" rate="10.0">
+			<link name="Vehicle"/>
+			<origin rpy="1.0 0.0 1.5708" xyz="0.186 0.0 0.030"/>
+			<specs beams="256" bins="500" horizontal_fov="150.0" vertical_fov="30.0"/>
+			<settings range_min="1.0" range_max="20.0"/>
+			<noise multiplicative="0.05" additive="0.05"/>
+			<display colormap="greenblue"/>
+			<ros_publisher topic="$(arg robot_name)/fls"/>
+		</sensor>
+
+		<!-- Sidescan at the bottom, swath across the track. -->
+		<sensor name="SSS" type="sss" rate="10.0">
+			<link name="Vehicle"/>
+			<origin rpy="0.0 0.0 1.5708" xyz="0.0 0.0 0.072"/>
+			<specs bins="800" lines="400" horizontal_beam_width="1.5" vertical_beam_width="70.0" vertical_tilt="50.0"/>
+			<settings range_min="1.0" range_max="100.0"/>
+			<display colormap="greenblue"/>
+			<ros_publisher topic="$(arg robot_name)/sss"/>
+		</sensor>
+
+		<!-- Mechanical scanning sonar on the starboard bow, forward and 33 deg down. -->
+		<sensor name="MSIS" type="msis" rate="10.0">
+			<link name="Vehicle"/>
+			<origin rpy="1.0 0.0 1.5708" xyz="0.176 0.055 0.0"/>
+			<specs step="1.5" bins="500" horizontal_beam_width="2.0" vertical_beam_width="30.0"/>
+			<settings range_min="1.0" range_max="100.0" rotation_min="-50.0" rotation_max="50.0"/>
+			<display colormap="greenblue"/>
+			<ros_publisher topic="$(arg robot_name)/msis"/>
+		</sensor>
+
+		<!-- ==================================================================
+		     Duct servos, driven by sensor_msgs/JointState on <robot>/servos.
+		     The setpoint is a joint angle in rad (clamped to the joint
+		     limits); auv_control publishes TiltBowPort etc.  A PD motor with
+		     2 N m and 3 rad/s takes the duct from horizontal to vertical in
+		     about 0.5 s, which is close to the real servo.
+		     The gains are tied to the duct inertia (0.002 kg m^2): at 60 Hz
+		     the velocity loop needs Kv*dt/I < 1, so 0.08 is the practical
+		     ceiling.  Kp = 1.0 then gives a 22 rad/s, critically damped
+		     position loop.  Stiffer gains (20 / 1.0) blow up numerically and
+		     the ducts spin past the limits.
+		     ================================================================== -->
+		<actuator name="ServoBowPort" type="servo">
+			<joint name="TiltBowPort"/>
+			<controller position_gain="1.0" velocity_gain="0.08" max_torque="2.0" max_velocity="3.0"/>
+			<initial position="0.0"/>
+		</actuator>
+
+		<actuator name="ServoBowStarboard" type="servo">
+			<joint name="TiltBowStarboard"/>
+			<controller position_gain="1.0" velocity_gain="0.08" max_torque="2.0" max_velocity="3.0"/>
+			<initial position="0.0"/>
+		</actuator>
+
+		<actuator name="ServoSternStarboard" type="servo">
+			<joint name="TiltSternStarboard"/>
+			<controller position_gain="1.0" velocity_gain="0.08" max_torque="2.0" max_velocity="3.0"/>
+			<initial position="0.0"/>
+		</actuator>
+
+		<actuator name="ServoSternPort" type="servo">
+			<joint name="TiltSternPort"/>
+			<controller position_gain="1.0" velocity_gain="0.08" max_torque="2.0" max_velocity="3.0"/>
+			<initial position="0.0"/>
+		</actuator>
+
+		<!-- ==================================================================
+		     4 CAD vector thrusters, mounted on the rotating ducts.
+		     The origin is the duct centre relative to the hinge and its rpy
+		     rotates local +X onto the CAD duct axis (yaw +-45.2 deg, pitch
+		     -+7.5 deg cant).  It rotates with the link, so the thrust follows
+		     the servo.  Positive setpoint => thrust along local +X.
+		     ================================================================== -->
+		<actuator name="ThrusterBowPort" type="thruster">
+			<link name="DuctBowPort"/>
+			<origin rpy="0.0 0.1302 0.7887" xyz="0.0430 -0.0400 0.0007"/>
+			<specs max_setpoint="${4000.0/60.0*2.0*pi}" inverted_setpoint="false" normalized_setpoint="true"/>
+			<propeller diameter="0.04" right="true">
+				<mesh filename="propeller.obj" scale="0.10"/>
+				<material name="Neutral"/>
+				<look name="propeller"/>
+			</propeller>
+			<rotor_dynamics type="first_order">
+				<time_constant value="0.15"/>
+			</rotor_dynamics>
+			<thrust_model type="fluid_dynamics">
+				<thrust_coeff forward="0.48" reverse="0.48"/>
+				<torque_coeff value="0.05"/>
+			</thrust_model>
+		</actuator>
+
+		<actuator name="ThrusterBowStarboard" type="thruster">
+			<link name="DuctBowStarboard"/>
+			<origin rpy="0.0 0.1305 -0.7887" xyz="0.0430 0.0400 0.0007"/>
+			<specs max_setpoint="${4000.0/60.0*2.0*pi}" inverted_setpoint="false" normalized_setpoint="true"/>
+			<propeller diameter="0.04" right="true">
+				<mesh filename="propeller.obj" scale="0.10"/>
+				<material name="Neutral"/>
+				<look name="propeller"/>
+			</propeller>
+			<rotor_dynamics type="first_order">
+				<time_constant value="0.15"/>
+			</rotor_dynamics>
+			<thrust_model type="fluid_dynamics">
+				<thrust_coeff forward="0.48" reverse="0.48"/>
+				<torque_coeff value="0.05"/>
+			</thrust_model>
+		</actuator>
+
+		<actuator name="ThrusterSternStarboard" type="thruster">
+			<link name="DuctSternStarboard"/>
+			<origin rpy="0.0 -0.1303 0.7887" xyz="-0.0430 0.0400 0.0007"/>
+			<specs max_setpoint="${4000.0/60.0*2.0*pi}" inverted_setpoint="false" normalized_setpoint="true"/>
+			<propeller diameter="0.04" right="true">
+				<mesh filename="propeller.obj" scale="0.10"/>
+				<material name="Neutral"/>
+				<look name="propeller"/>
+			</propeller>
+			<rotor_dynamics type="first_order">
+				<time_constant value="0.15"/>
+			</rotor_dynamics>
+			<thrust_model type="fluid_dynamics">
+				<thrust_coeff forward="0.48" reverse="0.48"/>
+				<torque_coeff value="0.05"/>
+			</thrust_model>
+		</actuator>
+
+		<actuator name="ThrusterSternPort" type="thruster">
+			<link name="DuctSternPort"/>
+			<origin rpy="0.0 -0.1305 -0.7887" xyz="-0.0430 -0.0400 0.0007"/>
+			<specs max_setpoint="${4000.0/60.0*2.0*pi}" inverted_setpoint="false" normalized_setpoint="true"/>
+			<propeller diameter="0.04" right="true">
+				<mesh filename="propeller.obj" scale="0.10"/>
+				<material name="Neutral"/>
+				<look name="propeller"/>
+			</propeller>
+			<rotor_dynamics type="first_order">
+				<time_constant value="0.15"/>
+			</rotor_dynamics>
+			<thrust_model type="fluid_dynamics">
+				<thrust_coeff forward="0.48" reverse="0.48"/>
+				<torque_coeff value="0.05"/>
+			</thrust_model>
+		</actuator>
+
+		<!-- Forward searchlight.  The radius is the size of the drawn light
+		     source (and of the soft-shadow area); 0.03 m keeps the glow
+		     smaller than the bow, the illumination itself is unchanged. -->
+		<light name="Omni">
+			<link name="Vehicle"/>
+			<specs illuminance="20000.0" radius="0.03"/>
+			<color temperature="3000.0"/>
+			<origin xyz="0.185 0.0 -0.02" rpy="0.0 0.0 0.0"/>
+		</light>
+
+		<world_transform rpy="0.0 0.0 0.0" xyz="$(arg robot_position)"/>
+	</robot>
+</scenario>
