@@ -75,6 +75,22 @@ def apply_deadband(value, threshold):
     return 0.0 if abs(value) < threshold else value
 
 
+def odometry_velocities(linear_velocity, angular_velocity, twist_frame):
+    """Convert an odometry twist to the NED body frame used internally.
+
+    ``body_ned`` (the Stonefish convention) is native.  ``body_rep103``
+    flips the lateral and vertical axes of both the linear and the angular
+    velocity, which is a 180 deg rotation about x; that is the convention
+    most DVL drivers publish, so a real sensor can feed this node directly.
+    """
+    if twist_frame == 'body_rep103':
+        return ((linear_velocity[0], -linear_velocity[1],
+                 -linear_velocity[2]),
+                (angular_velocity[0], -angular_velocity[1],
+                 -angular_velocity[2]))
+    return linear_velocity, angular_velocity
+
+
 def valid_odometry(position, orientation, linear_velocity, angular_velocity):
     """Reject the NaN samples Stonefish publishes while loading a scenario.
 
@@ -93,6 +109,8 @@ class StationKeeping(Node):
 
         self.odom_topic = self.declare_parameter(
             'odom_topic', '/stonefish_ros2/GIRONA500/odometry').value
+        self.odom_twist_frame = str(
+            self.declare_parameter('odom_twist_frame', 'body_ned').value)
         self.cmd_vel_in_topic = self.declare_parameter(
             'cmd_vel_in_topic', 'cmd_vel').value
         self.cmd_vel_topic = self.declare_parameter(
@@ -211,9 +229,10 @@ class StationKeeping(Node):
 
         self.position = position
         self.orientation = orientation
-        # The odometry sensor reports both velocities in the body frame.
-        self.linear_velocity = linear_velocity
-        self.angular_velocity = angular_velocity
+        # The odometry sensor reports both velocities in the body frame;
+        # normalise the axis convention to NED body for the rest of the node.
+        self.linear_velocity, self.angular_velocity = odometry_velocities(
+            linear_velocity, angular_velocity, self.odom_twist_frame)
         self.last_odom = self.get_clock().now()
         if self.target_position is None:
             self.resolve_target()

@@ -25,6 +25,10 @@ class ThrusterController(Node):
             'esc_pulse_topic', 'esc_pulse_us').value
         self.servo_pulse_topic = self.declare_parameter(
             'servo_pulse_topic', 'servo_pulse_us').value
+        # With thruster_speed_loop in the chain the ESC pulses must be derived
+        # from the loop output, not from this node's feedforward setpoints.
+        self.publish_esc = bool(
+            self.declare_parameter('publish_esc', True).value)
 
         # Joint names in the simulator carry the robot name, because the
         # scenario parser stores them as <robot>/<joint>.
@@ -38,13 +42,20 @@ class ThrusterController(Node):
         self.max_sway = float(self.declare_parameter('max_sway', 0.5).value)
         self.max_heave = float(self.declare_parameter('max_heave', 1.0).value)
         self.max_yaw = float(self.declare_parameter('max_yaw', 1.0).value)
+        # Roll/pitch rate references and the differential-vertical authority
+        # that turns a rate demand into a duct differential.
+        self.max_roll = float(self.declare_parameter('max_roll', 2.0).value)
+        self.max_pitch = float(self.declare_parameter('max_pitch', 2.0).value)
+        self.roll_pitch_gain = float(
+            self.declare_parameter('roll_pitch_gain', 0.5).value)
 
         self.publish_rate = float(
             self.declare_parameter('publish_rate', 50.0).value)
         self.cmd_vel_timeout = float(
             self.declare_parameter('cmd_vel_timeout', 0.5).value)
 
-        self.command = (0.0, 0.0, 0.0, 0.0)     # surge, sway, heave, yaw
+        # surge, sway, heave, yaw, roll, pitch
+        self.command = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
         self.last_cmd = None
         # Previous duct angles: the allocator has two equivalent solutions per
         # duct, and the controller keeps the one nearest to the current pose
@@ -80,8 +91,13 @@ class ThrusterController(Node):
         sway = self.normalize(linear.y, self.max_sway)
         heave = self.normalize(linear.z, self.max_heave)
         yaw = self.normalize(angular.z, self.max_yaw)
+        # REP-103 roll shares the x axis with the body frame; REP-103 pitch
+        # is about +y (port) while the body frame is about +y (starboard),
+        # so its sign flips.
+        roll = self.normalize(angular.x, self.max_roll)
+        pitch = -self.normalize(angular.y, self.max_pitch)
 
-        self.command = (surge, sway, heave, yaw)
+        self.command = (surge, sway, heave, yaw, roll, pitch)
         self.last_cmd = self.get_clock().now()
 
     def normalize(self, value, limit):
@@ -96,9 +112,10 @@ class ThrusterController(Node):
         timed_out = (self.last_cmd is None
                      or (now - self.last_cmd).nanoseconds * 1e-9
                      > self.cmd_vel_timeout)
-        command = (0.0, 0.0, 0.0, 0.0) if timed_out else self.command
+        command = ((0.0,) * 6 if timed_out else self.command)
 
-        setpoints, angles = allocate(*command)
+        setpoints, angles = allocate(
+            *command, roll_pitch_gain=self.roll_pitch_gain)
         setpoints, angles = make_continuous(setpoints, angles, self.last_angles)
         self.last_angles = angles
 
@@ -112,9 +129,10 @@ class ThrusterController(Node):
         joints.position = angles
         self.servo_pub.publish(joints)
 
-        esc = Float64MultiArray()
-        esc.data = [esc_pulse_us(v) for v in setpoints]
-        self.esc_pub.publish(esc)
+        if self.publish_esc:
+            esc = Float64MultiArray()
+            esc.data = [esc_pulse_us(v) for v in setpoints]
+            self.esc_pub.publish(esc)
 
         # The board takes the servo command as 0..pi; the joint angle is the
         # deviation from the CAD pose, so pi/2 is neutral.

@@ -6,3 +6,18 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 *.deb
+
+# VLN datasets (raw episodes + converted LeRobot output)
+vln_dataset/
+
+# Model checkpoints and experiment outputs
+models/
+gdino_results/
+yolo_results/
+
+# Large source meshes; the runtime uses the OBJ conversions
+src/auv_hybrid_description/world/*.stl
+src/auv_hybrid_description/occluded_sand_heightmap/meshes/*.dae
+src/auv_hybrid_description/occluded_sand_heightmap/meshes/sand_5x5.obj
+src/auv_hybrid_description/occluded_sand_heightmap/meshes/sand_10x10.obj
+src/auv_hybrid_description/occluded_sand_heightmap.zip

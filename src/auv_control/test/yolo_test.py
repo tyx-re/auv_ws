@@ -1,3 +1,12 @@
+"""Live YOLO detector for the Stonefish camera.
+
+ultralytics lives in /home/tyx/yolo_env (not system python), so run after
+sourcing ROS:
+
+    source /opt/ros/humble/setup.bash
+    source ~/ros2_ws/install/setup.bash
+    /home/tyx/yolo_env/bin/python yolo_test.py
+"""
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
@@ -14,8 +23,8 @@ class YoloDetectorNode(Node):
         super().__init__('yolo_detector_node')
 
         # ---------- 参数 ----------
-        self.declare_parameter('model_path', '/root/gpufree-data/ros2_ws/models/cvhub_yolov8n/best.pt')
-        self.declare_parameter('image_topic', '/stonefish_ros2/GIRONA500/camera/image_color')
+        self.declare_parameter('model_path', '/home/tyx/下载/best.pt')
+        self.declare_parameter('image_topic', '/stonefish_ros2/GIRONA500/d456/color/image_color')
         self.declare_parameter('conf_threshold', 0.5)
         self.declare_parameter('device', '0')  # 'cpu' 或 '0'
 

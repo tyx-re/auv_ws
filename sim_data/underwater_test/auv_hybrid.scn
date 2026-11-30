@@ -399,7 +399,11 @@
 			<link name="Vehicle"/>
 			<origin rpy="1.0 0.0 1.5708" xyz="0.186 0.0 0.030"/>
 			<specs beams="256" bins="500" horizontal_fov="150.0" vertical_fov="30.0"/>
-			<settings range_min="1.0" range_max="20.0"/>
+			<!-- gain=6 lifts the raw return (intensity = cos(N,toEye) *
+			     restitution, and the sand/restitution values in this scene
+			     are small) into a usable dynamic range; it scales signal and
+			     background noise alike, exactly like a real TGC setting. -->
+			<settings range_min="1.0" range_max="20.0" gain="6.0"/>
 			<noise multiplicative="0.05" additive="0.05"/>
 			<display colormap="greenblue"/>
 			<ros_publisher topic="$(arg robot_name)/fls"/>

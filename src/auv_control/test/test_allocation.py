@@ -49,8 +49,10 @@ def rotate(v, axis, angle):
             + axis * np.dot(axis, v) * (1.0 - math.cos(angle)))
 
 
-def wrench(surge=0.0, sway=0.0, heave=0.0, yaw=0.0):
-    commands, angles = allocate(surge, sway, heave, yaw)
+def wrench(surge=0.0, sway=0.0, heave=0.0, yaw=0.0, roll=0.0, pitch=0.0,
+           roll_pitch_gain=0.5):
+    commands, angles = allocate(surge, sway, heave, yaw, roll, pitch,
+                                roll_pitch_gain)
     force = np.zeros(3)
     torque = np.zeros(3)
     for cmd, angle, axis, t, r in zip(commands, angles, AXES, THRUST, CENTRES):
@@ -133,6 +135,45 @@ def test_combined_surge_and_heave_keeps_direction():
         45.0, abs=15.0)
     assert force[0] > 0.0 and force[2] < 0.0
     assert force[1] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_pure_roll_pushes_the_starboard_side_down():
+    _, _, force, torque = wrench(roll=0.5)
+    # Vertical forces cancel (the differential sums to zero), leaving a pure
+    # positive roll moment: about +x (forward), starboard side down.
+    assert force[2] == pytest.approx(0.0, abs=0.05)
+    assert torque[0] > 0.05
+    assert torque[1] == pytest.approx(0.0, abs=0.02)
+    assert torque[2] == pytest.approx(0.0, abs=0.02)
+
+
+def test_pure_pitch_raises_the_bow():
+    _, _, force, torque = wrench(pitch=0.5)
+    assert force[2] == pytest.approx(0.0, abs=0.05)
+    # Positive pitch is about +y (starboard), nose up.
+    assert torque[1] > 0.02
+    assert torque[0] == pytest.approx(0.0, abs=0.02)
+    assert torque[2] == pytest.approx(0.0, abs=0.02)
+
+
+def test_roll_and_pitch_are_independent():
+    _, _, _, roll_only = wrench(roll=0.5)
+    _, _, _, pitch_only = wrench(pitch=0.5)
+    _, _, _, both = wrench(roll=0.5, pitch=0.5)
+    assert both[0] == pytest.approx(roll_only[0], rel=0.05)
+    assert both[1] == pytest.approx(pitch_only[1], rel=0.05)
+
+
+def test_roll_pitch_does_not_change_the_heave_force():
+    _, _, force, _ = wrench(heave=0.4)
+    _, _, force_rp, _ = wrench(heave=0.4, roll=0.2, pitch=0.2)
+    assert force_rp[2] == pytest.approx(force[2], rel=0.05)
+
+
+def test_roll_pitch_gain_scales_the_moment():
+    _, _, _, small = wrench(roll=0.4, roll_pitch_gain=0.25)
+    _, _, _, large = wrench(roll=0.4, roll_pitch_gain=0.5)
+    assert large[0] == pytest.approx(2.0 * small[0], rel=0.05)
 
 
 def test_saturation_scales_every_channel():

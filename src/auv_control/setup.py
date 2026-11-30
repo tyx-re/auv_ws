@@ -26,8 +26,11 @@ setup(
     entry_points={
         'console_scripts': [
             'thruster_controller = auv_control.thruster_controller:main',
+            'thruster_speed_loop = auv_control.thruster_speed_loop:main',
+            'velocity_loop = auv_control.velocity_loop:main',
             'station_keeping = auv_control.station_keeping:main',
             'keyboard_teleop = auv_control.keyboard_teleop:main',
+            'policy_command_guard = auv_control.policy_command_guard:main',
         ],
     },
 )
